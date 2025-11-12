@@ -1,26 +1,50 @@
 package com.kelompok4.team_exercise_to_do_list_papb.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.kelompok4.team_exercise_to_do_list_papb.model.Todo
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 
 class TodoViewModel : ViewModel() {
-    private val _todos = MutableStateFlow<List<Todo>>(emptyList())
-    val todos: StateFlow<List<Todo>> = _todos
+    private val _allTodos = MutableStateFlow<List<Todo>>(emptyList())
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery
+
+    val todos: StateFlow<List<Todo>> =
+        combine(_allTodos, _searchQuery) { todos, query ->
+            if (query.isBlank()) {
+                todos
+            } else {
+                todos.filter { it.title.contains(query, ignoreCase = true) }
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = _allTodos.value
+        )
+
+    fun onSearchQueryChange(query: String) {
+        _searchQuery.value = query
+    }
 
     fun addTask(title: String) {
-        val nextId = (_todos.value.maxOfOrNull { it.id } ?: 0) + 1
+        val nextId = (_allTodos.value.maxOfOrNull { it.id } ?: 0) + 1
         val newTask = Todo(id = nextId, title = title)
-        _todos.value = _todos.value + newTask
+        _allTodos.value = _allTodos.value + newTask
     }
 
     fun toggleTask(id: Int) {
-        _todos.value = _todos.value.map { t ->
-            if (t.id == id) t.copy(isDone = !t.isDone) else t }
+        _allTodos.value = _allTodos.value.map { t ->
+            if (t.id == id) t.copy(isDone = !t.isDone) else t
+        }
     }
 
     fun deleteTask(id: Int) {
-        _todos.value = _todos.value.filterNot { it.id == id }
+        _allTodos.value = _allTodos.value.filterNot { it.id == id }
     }
 }
